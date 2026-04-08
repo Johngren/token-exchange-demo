@@ -1,0 +1,10 @@
+{
+  "name": "token-exchange-demo",
+  "version": "1.0.0",
+  "description": "Interactive demo of OAuth 2.0 Token Exchange (RFC 8693) with Gravitee Access Management",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {}
+}

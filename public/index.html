@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="/gravitee-logo.png">
+<title>The Handoff — Token Exchange Demo</title>
+<style>
+  :root {
+    --bg: #0e0e12;
+    --surface: #16161d;
+    --surface2: #1e1e28;
+    --border: #2a2a3a;
+    --text: #e0e0e8;
+    --text-dim: #8888a0;
+    --human-accent: #4ea8ff;
+    --human-glow: rgba(78,168,255,0.15);
+    --agent-accent: #b366ff;
+    --agent-glow: rgba(179,102,255,0.15);
+    --am-accent: #ff8c42;
+    --am-glow: rgba(255,140,66,0.12);
+    --danger: #ff4f6e;
+    --success: #42dfa5;
+    --radius: 12px;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --mono: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ---- TOP BAR ---- */
+  header {
+    text-align: center;
+    padding: 16px 24px 8px;
+  }
+  header h1 {
+    font-size: 1.15rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: var(--text-dim);
+  }
+  header h1 span { color: var(--am-accent); }
+
+  /* ---- CONFIG GEAR ---- */
+  .config-toggle {
+    position: fixed; top: 12px; right: 16px; z-index: 100;
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text-dim); font-size: 1.25rem;
+    width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: all .2s;
+  }
+  .config-toggle:hover { color: var(--text); border-color: var(--am-accent); }
+
+  /* ---- CONFIG PANEL ---- */
+  .config-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    z-index: 200; display: none; align-items: center; justify-content: center;
+  }
+  .config-overlay.open { display: flex; }
+  .config-panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 28px 32px; width: 480px; max-height: 90vh;
+    overflow-y: auto;
+  }
+  .config-panel h2 { font-size: 1rem; color: var(--am-accent); margin-bottom: 18px; }
+  .config-panel label {
+    display: block; font-size: 0.75rem; color: var(--text-dim);
+    margin-bottom: 4px; margin-top: 14px; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .config-panel input {
+    width: 100%; padding: 8px 12px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text); font-family: var(--mono); font-size: 0.82rem;
+  }
+  .config-panel input:focus { outline: none; border-color: var(--am-accent); }
+  .config-panel .btn-row { margin-top: 22px; display: flex; gap: 10px; justify-content: flex-end; }
+  .config-panel .discovery-row {
+    display: flex; gap: 8px; align-items: flex-end;
+  }
+  .config-panel .discovery-row input { flex: 1; }
+  .config-panel .discovery-row .btn { flex-shrink: 0; padding: 8px 14px; font-size: 0.78rem; }
+  .config-panel .divider {
+    border: none; border-top: 1px solid var(--border); margin: 18px 0 4px;
+  }
+  .config-panel .discovered-tag {
+    display: inline-block; font-size: 0.65rem; padding: 2px 7px;
+    background: rgba(66,223,165,0.1); color: var(--success);
+    border-radius: 4px; margin-left: 8px; vertical-align: middle;
+  }
+  .config-panel .section-title {
+    font-size: 0.8rem; font-weight: 600; margin-top: 20px; margin-bottom: 2px;
+  }
+  .config-panel .section-title.human-section { color: var(--human-accent); }
+  .config-panel .section-title.agent-section { color: var(--agent-accent); }
+
+  /* ---- MAIN LAYOUT ---- */
+  .stage { display: flex; flex-direction: column; height: calc(100vh - 60px); padding: 0 16px 16px; gap: 12px; }
+
+  /* AM Server Panel */
+  .am-server {
+    background: linear-gradient(135deg, var(--surface) 0%, #1a1520 100%);
+    border: 1.5px solid rgba(255,140,66,0.2);
+    border-radius: var(--radius);
+    padding: 18px 24px;
+    text-align: center;
+    position: relative;
+    min-height: 100px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: border-color .4s, box-shadow .4s;
+    overflow: hidden;
+  }
+  .am-server::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--am-accent), transparent);
+    opacity: 0.6;
+  }
+  .am-server::after {
+    content: '';
+    position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--am-accent), transparent);
+    opacity: 0.6;
+  }
+  .am-server.active {
+    border-color: var(--am-accent);
+    box-shadow: 0 0 40px var(--am-glow), inset 0 0 40px var(--am-glow);
+  }
+  .am-server .am-header {
+    display: flex; align-items: center; gap: 12px; margin-bottom: 2px;
+  }
+  .am-server .am-logo {
+    width: 36px; height: 36px; object-fit: contain;
+    filter: drop-shadow(0 0 8px rgba(255,140,66,0.3));
+  }
+  .am-server .am-header-text { text-align: left; }
+  .am-server .am-label {
+    font-size: 0.6rem; text-transform: uppercase; letter-spacing: 2px;
+    color: var(--text-dim); margin-bottom: 2px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .am-server .am-label .shield {
+    display: inline-block; width: 12px; height: 12px;
+    background: rgba(255,140,66,0.15); border-radius: 2px;
+    text-align: center; line-height: 12px; font-size: 0.5rem;
+  }
+  .am-server .am-name {
+    font-size: 1.05rem; font-weight: 700; color: var(--am-accent);
+  }
+  .am-server .am-url {
+    font-size: 0.68rem; color: var(--text-dim); font-family: var(--mono); margin-top: 4px;
+  }
+  .am-server .am-activity {
+    font-size: 0.78rem; color: var(--text-dim); margin-top: 6px;
+    min-height: 1.2em;
+    transition: color .3s;
+  }
+  .am-server .am-activity.highlight { color: var(--am-accent); }
+
+  /* Columns */
+  .columns { display: flex; flex: 1; gap: 12px; min-height: 0; }
+
+  .panel {
+    flex: 1; background: var(--surface); border: 1.5px solid var(--border);
+    border-radius: var(--radius); padding: 20px 24px; overflow-y: auto;
+    position: relative; transition: border-color .4s, box-shadow .4s;
+  }
+  .panel.human { border-color: rgba(78,168,255,0.25); }
+  .panel.human.active { border-color: var(--human-accent); box-shadow: 0 0 30px var(--human-glow), inset 0 0 20px var(--human-glow); }
+  .panel.agent { border-color: rgba(179,102,255,0.25); }
+  .panel.agent.active { border-color: var(--agent-accent); box-shadow: 0 0 30px var(--agent-glow), inset 0 0 20px var(--agent-glow); }
+
+  .panel-label {
+    font-size: 0.68rem; text-transform: uppercase; letter-spacing: 1.5px;
+    margin-bottom: 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .panel.human .panel-label { color: var(--human-accent); }
+  .panel.agent .panel-label { color: var(--agent-accent); }
+  .panel-label .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+  }
+  .panel.human .dot { background: var(--human-accent); }
+  .panel.agent .dot { background: var(--agent-accent); }
+
+  /* ---- STEPS ---- */
+  .step { margin-bottom: 20px; animation: fadeIn .5s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  .step-title {
+    font-size: 0.92rem; font-weight: 600; margin-bottom: 8px;
+  }
+  .step-desc {
+    font-size: 0.8rem; color: var(--text-dim); line-height: 1.5; margin-bottom: 12px;
+  }
+
+  /* ---- BUTTONS ---- */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 10px 20px; border-radius: 8px; border: none;
+    font-family: var(--font); font-size: 0.82rem; font-weight: 600;
+    cursor: pointer; transition: all .2s; letter-spacing: 0.3px;
+  }
+  .btn-human { background: var(--human-accent); color: #000; }
+  .btn-human:hover { filter: brightness(1.15); transform: translateY(-1px); }
+  .btn-agent { background: var(--agent-accent); color: #fff; }
+  .btn-agent:hover { filter: brightness(1.15); transform: translateY(-1px); }
+  .btn-am { background: var(--am-accent); color: #000; }
+  .btn-am:hover { filter: brightness(1.15); transform: translateY(-1px); }
+  .btn-outline {
+    background: transparent; border: 1px solid var(--border); color: var(--text-dim);
+  }
+  .btn-outline:hover { border-color: var(--text); color: var(--text); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; filter: none; transform: none; }
+
+  /* ---- TOKEN BADGE ---- */
+  .token-badge {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px; margin: 10px 0;
+    position: relative; overflow: hidden;
+  }
+  .token-badge::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  }
+  .token-badge.human-token::before { background: var(--human-accent); }
+  .token-badge.agent-token::before { background: var(--agent-accent); }
+  .token-badge.danger-token::before { background: var(--danger); }
+  .token-badge.success-token::before { background: var(--success); }
+
+  .token-badge .badge-header {
+    font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 10px; display: flex; align-items: center; gap: 8px;
+  }
+  .token-badge .badge-icon {
+    width: 20px; height: 20px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.7rem;
+  }
+  .token-badge.human-token .badge-header { color: var(--human-accent); }
+  .token-badge.human-token .badge-icon { background: var(--human-glow); color: var(--human-accent); }
+  .token-badge.agent-token .badge-header { color: var(--agent-accent); }
+  .token-badge.agent-token .badge-icon { background: var(--agent-glow); color: var(--agent-accent); }
+  .token-badge.danger-token .badge-header { color: var(--danger); }
+  .token-badge.danger-token .badge-icon { background: rgba(255,79,110,0.15); color: var(--danger); }
+  .token-badge.success-token .badge-header { color: var(--success); }
+  .token-badge.success-token .badge-icon { background: rgba(66,223,165,0.15); color: var(--success); }
+
+  .claims-table {
+    width: 100%; border-collapse: collapse;
+  }
+  .claims-table tr { border-bottom: 1px solid var(--border); }
+  .claims-table tr:last-child { border: none; }
+  .claims-table td {
+    padding: 5px 0; font-size: 0.78rem; vertical-align: top;
+  }
+  .claims-table .claim-key {
+    color: var(--text-dim); font-family: var(--mono); width: 90px;
+    font-size: 0.72rem;
+  }
+  .claims-table .claim-val {
+    color: var(--text); font-family: var(--mono); word-break: break-all;
+    font-size: 0.72rem;
+  }
+  .claims-table .claim-val.highlight-human { color: var(--human-accent); font-weight: 600; }
+  .claims-table .claim-val.highlight-agent { color: var(--agent-accent); font-weight: 600; }
+  .claims-table .claim-val.highlight-danger { color: var(--danger); font-weight: 600; }
+  .claims-table .claim-val.highlight-success { color: var(--success); font-weight: 600; }
+
+  .act-claim-box {
+    background: rgba(66,223,165,0.06); border: 1px solid rgba(66,223,165,0.2);
+    border-radius: 8px; padding: 10px 12px; margin: 4px 0;
+  }
+  .act-claim-box .act-label {
+    font-size: 0.65rem; text-transform: uppercase; letter-spacing: 1px;
+    color: var(--success); margin-bottom: 6px;
+  }
+
+  .raw-token {
+    margin-top: 10px;
+  }
+  .raw-token summary {
+    font-size: 0.7rem; color: var(--text-dim); cursor: pointer;
+    user-select: none;
+  }
+  .raw-token summary:hover { color: var(--text); }
+  .raw-token pre {
+    margin-top: 6px; padding: 10px; background: var(--bg);
+    border-radius: 6px; font-size: 0.65rem; line-height: 1.6;
+    word-break: break-all; white-space: pre-wrap;
+    font-family: var(--mono); color: var(--text-dim);
+  }
+  .raw-token .jwt-header { color: var(--am-accent); }
+  .raw-token .jwt-payload { color: var(--human-accent); }
+  .raw-token .jwt-sig { color: var(--text-dim); }
+
+  /* ---- WARNING / SUCCESS BANNERS ---- */
+  .banner {
+    padding: 10px 14px; border-radius: 8px; font-size: 0.8rem;
+    margin: 10px 0; line-height: 1.6; font-weight: 600;
+  }
+  .banner code {
+    background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 3px;
+    font-size: 0.75rem;
+  }
+  .banner-danger {
+    background: rgba(255,79,110,0.08); border: 1px solid rgba(255,79,110,0.25);
+    color: var(--danger);
+  }
+  .banner-success {
+    background: rgba(66,223,165,0.08); border: 1px solid rgba(66,223,165,0.25);
+    color: var(--success);
+  }
+
+  /* ---- IDLE STATE ---- */
+  .idle-state {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; height: 100%; text-align: center;
+    color: var(--text-dim);
+  }
+  .idle-state .idle-icon { font-size: 2.5rem; margin-bottom: 12px; opacity: 0.5; }
+  .idle-state .idle-text { font-size: 0.85rem; }
+
+  /* ---- CONNECTOR LINES (visual) ---- */
+  .connectors {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none; z-index: 50;
+  }
+
+  /* ---- FLYING TOKEN ---- */
+  .flying-token {
+    position: fixed;
+    z-index: 500;
+    pointer-events: none;
+    transition: all 1s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .flying-token-inner {
+    padding: 8px 16px; border-radius: 8px; font-size: 0.72rem;
+    font-family: var(--mono); font-weight: 600; white-space: nowrap;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .flying-token-inner.human-fly {
+    background: var(--human-accent); color: #000;
+    box-shadow: 0 0 30px var(--human-glow), 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .flying-token-inner.agent-fly {
+    background: var(--agent-accent); color: #fff;
+    box-shadow: 0 0 30px var(--agent-glow), 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .flying-token-inner.am-fly {
+    background: var(--am-accent); color: #000;
+    box-shadow: 0 0 30px var(--am-glow), 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .flying-token-inner.danger-fly {
+    background: var(--danger); color: #fff;
+    box-shadow: 0 0 30px rgba(255,79,110,0.3), 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .flying-token-inner.success-fly {
+    background: var(--success); color: #000;
+    box-shadow: 0 0 30px rgba(66,223,165,0.3), 0 8px 32px rgba(0,0,0,0.5);
+  }
+
+  /* ---- HTTP REQUEST DISPLAY ---- */
+  .http-request {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px; margin: 10px 0;
+    font-family: var(--mono); font-size: 0.68rem; line-height: 1.7;
+    color: var(--text-dim); overflow-x: auto;
+  }
+  .http-request .http-method { color: var(--success); font-weight: 700; }
+  .http-request .http-url { color: var(--am-accent); }
+  .http-request .http-param-key { color: var(--agent-accent); }
+  .http-request .http-param-val { color: var(--text); }
+
+  /* ---- RESET BUTTON ---- */
+  .reset-bar {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 90;
+  }
+
+  /* ---- RESPONSIVE ---- */
+  @media (max-width: 700px) {
+    .columns { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Config Toggle -->
+<button class="config-toggle" onclick="toggleConfig()" title="Configuration">⚙</button>
+
+<!-- Config Overlay -->
+<div class="config-overlay" id="configOverlay">
+  <div class="config-panel">
+    <h2>⚙ Configuration</h2>
+
+    <label>OpenID Discovery URL</label>
+    <div class="discovery-row">
+      <input id="cfgDiscoveryUrl" placeholder="https://…/.well-known/openid-configuration" />
+      <button class="btn btn-am" onclick="discoverEndpoints()" id="discoverBtn">Discover</button>
+    </div>
+    <div id="discoveryStatus" style="font-size:0.72rem;margin-top:4px;min-height:1.2em;"></div>
+
+    <hr class="divider">
+
+    <label>Authorization Endpoint <span id="authEpTag"></span></label>
+    <input id="cfgAuthorizeEndpoint" placeholder="https://…/oauth/authorize" />
+    <label>Token Endpoint <span id="tokenEpTag"></span></label>
+    <input id="cfgTokenEndpoint" placeholder="https://…/oauth/token" />
+    <label>Issuer <span id="issuerTag"></span></label>
+    <input id="cfgIssuer" placeholder="https://…" />
+    <label>Logout Endpoint <span id="logoutEpTag"></span></label>
+    <input id="cfgLogoutEndpoint" placeholder="https://…/logout" />
+
+    <hr class="divider">
+    <div class="section-title human-section">User Application</div>
+
+    <label>Client ID</label>
+    <input id="cfgUserClientId" placeholder="user-app-client-id" />
+    <label>Client Secret</label>
+    <input id="cfgUserClientSecret" placeholder="user-app-client-secret" type="password" />
+    <label>Redirect URI</label>
+    <input id="cfgRedirectUri" value="http://localhost:3000/callback" />
+    <label>Scopes</label>
+    <input id="cfgScopes" value="openid profile takeTheWheelAgent" />
+
+    <hr class="divider">
+    <div class="section-title agent-section">Agent Application</div>
+
+    <label>Client ID</label>
+    <input id="cfgAgentClientId" placeholder="agent-client-id" />
+    <label>Client Secret</label>
+    <input id="cfgAgentClientSecret" placeholder="agent-client-secret" type="password" />
+
+    <div class="btn-row">
+      <button class="btn btn-outline" onclick="toggleConfig()">Cancel</button>
+      <button class="btn btn-am" onclick="saveConfig()">Save</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <h1>the handoff — <span>token exchange</span> demo</h1>
+</header>
+
+<div class="stage" id="stage">
+  <!-- AM Server -->
+  <div class="am-server" id="amPanel">
+    <div class="am-header">
+      <img src="/gravitee-logo.png" alt="Gravitee" class="am-logo">
+      <div class="am-header-text">
+        <div class="am-label"><span class="shield">🛡</span> Authorization Server</div>
+        <div class="am-name" id="amName">Gravitee Access Management</div>
+      </div>
+    </div>
+    <div class="am-url" id="amUrl">configure endpoints ↗</div>
+    <div class="am-activity" id="amActivity"></div>
+  </div>
+
+  <!-- Two Columns -->
+  <div class="columns">
+    <!-- Human -->
+    <div class="panel human" id="humanPanel">
+      <div class="panel-label"><span class="dot"></span> YOU — The Human</div>
+      <div id="humanContent">
+        <div class="step" id="loginStep">
+          <div class="step-title">Act 1 — "Who are you?"</div>
+          <div class="step-desc">
+            Log in using a standard <strong>Authorization Code</strong> flow.
+            Your browser will redirect to Gravitee AM, you'll authenticate,
+            and come back with an access token.
+          </div>
+          <button class="btn btn-human" id="loginBtn" onclick="startLogin()">
+            🔑 Log in
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Agent -->
+    <div class="panel agent" id="agentPanel">
+      <div class="panel-label"><span class="dot"></span> AGENT — The Bot</div>
+      <div id="agentContent">
+        <div class="idle-state" id="agentIdle">
+          <div class="idle-icon">🤖</div>
+          <div class="idle-text">Waiting for a human…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Reset -->
+<div class="reset-bar" id="resetBar" style="display:none;">
+  <button class="btn btn-outline" onclick="resetDemo()">↺ Logout &amp; Reset</button>
+</div>
+
+<script>
+/* ==============================
+   CONFIG
+   ============================== */
+const STORAGE_KEY = 'tex_demo_config';
+
+function getConfig() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; }
+}
+function saveConfig() {
+  const cfg = {
+    discoveryUrl: el('cfgDiscoveryUrl').value.trim(),
+    authorizeEndpoint: el('cfgAuthorizeEndpoint').value.trim().replace(/\/+$/, ''),
+    tokenEndpoint: el('cfgTokenEndpoint').value.trim().replace(/\/+$/, ''),
+    issuer: el('cfgIssuer').value.trim(),
+    logoutEndpoint: el('cfgLogoutEndpoint').value.trim(),
+    userClientId: el('cfgUserClientId').value.trim(),
+    userClientSecret: el('cfgUserClientSecret').value.trim(),
+    redirectUri: el('cfgRedirectUri').value.trim(),
+    scopes: el('cfgScopes').value.trim(),
+    agentClientId: el('cfgAgentClientId').value.trim(),
+    agentClientSecret: el('cfgAgentClientSecret').value.trim(),
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+  loadConfigUI();
+  toggleConfig();
+}
+function loadConfigUI() {
+  const c = getConfig();
+  el('cfgDiscoveryUrl').value = c.discoveryUrl || '';
+  el('cfgAuthorizeEndpoint').value = c.authorizeEndpoint || '';
+  el('cfgTokenEndpoint').value = c.tokenEndpoint || '';
+  el('cfgIssuer').value = c.issuer || '';
+  el('cfgLogoutEndpoint').value = c.logoutEndpoint || '';
+  el('cfgUserClientId').value = c.userClientId || '';
+  el('cfgUserClientSecret').value = c.userClientSecret || '';
+  el('cfgRedirectUri').value = c.redirectUri || 'http://localhost:3000/callback';
+  el('cfgScopes').value = c.scopes || 'openid profile takeTheWheelAgent';
+  el('cfgAgentClientId').value = c.agentClientId || '';
+  el('cfgAgentClientSecret').value = c.agentClientSecret || '';
+  el('amUrl').textContent = c.issuer || c.tokenEndpoint || 'configure endpoints ↗';
+}
+async function discoverEndpoints() {
+  const url = el('cfgDiscoveryUrl').value.trim();
+  if (!url) return;
+  const status = el('discoveryStatus');
+  const btn = el('discoverBtn');
+  btn.disabled = true;
+  btn.textContent = '…';
+  status.style.color = 'var(--text-dim)';
+  status.textContent = 'Fetching…';
+  try {
+    const resp = await fetch('/discover', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+    if (data.authorization_endpoint) el('cfgAuthorizeEndpoint').value = data.authorization_endpoint;
+    if (data.token_endpoint) el('cfgTokenEndpoint').value = data.token_endpoint;
+    if (data.issuer) el('cfgIssuer').value = data.issuer;
+    if (data.end_session_endpoint) el('cfgLogoutEndpoint').value = data.end_session_endpoint;
+    const tag = '<span class="discovered-tag">auto-filled</span>';
+    el('authEpTag').innerHTML = data.authorization_endpoint ? tag : '';
+    el('tokenEpTag').innerHTML = data.token_endpoint ? tag : '';
+    el('issuerTag').innerHTML = data.issuer ? tag : '';
+    el('logoutEpTag').innerHTML = data.end_session_endpoint ? tag : '';
+    status.style.color = 'var(--success)';
+    status.textContent = '✓ Discovered ' + (data.grant_types_supported?.length || '?') + ' grant types — endpoints auto-filled';
+  } catch (err) {
+    status.style.color = 'var(--danger)';
+    status.textContent = '✗ ' + err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Discover';
+  }
+}
+function toggleConfig() {
+  el('configOverlay').classList.toggle('open');
+}
+
+/* ==============================
+   HELPERS
+   ============================== */
+const el = (id) => document.getElementById(id);
+
+function decodeJwt(token) {
+  try {
+    const parts = token.split('.');
+    const header = JSON.parse(atob(parts[0].replace(/-/g,'+').replace(/_/g,'/')));
+    const payload = JSON.parse(atob(parts[1].replace(/-/g,'+').replace(/_/g,'/')));
+    return { header, payload, raw: token };
+  } catch {
+    return null;
+  }
+}
+
+function renderClaimsTable(claims, highlights = {}) {
+  const rows = Object.entries(claims).map(([k, v]) => {
+    const cls = highlights[k] || '';
+    const val = typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v);
+    if (k === 'exp' || k === 'iat' || k === 'nbf' || k === 'auth_time') {
+      const date = new Date(Number(v) * 1000).toLocaleString();
+      return `<tr><td class="claim-key">${k}</td><td class="claim-val ${cls}">${val} <span style="color:var(--text-dim);font-size:0.65rem">(${date})</span></td></tr>`;
+    }
+    return `<tr><td class="claim-key">${k}</td><td class="claim-val ${cls}">${val}</td></tr>`;
+  }).join('');
+  return `<table class="claims-table">${rows}</table>`;
+}
+
+function renderTokenBadge(token, type, title, highlights = {}) {
+  const jwt = decodeJwt(token);
+  if (!jwt) return `<div class="token-badge ${type}"><div class="badge-header">⚠ Could not decode token</div><pre style="font-size:0.65rem;word-break:break-all;">${token}</pre></div>`;
+
+  const parts = token.split('.');
+  const rawHtml = `<span class="jwt-header">${parts[0]}</span>.<span class="jwt-payload">${parts[1]}</span>.<span class="jwt-sig">${parts[2]}</span>`;
+
+  let actHtml = '';
+  if (jwt.payload.act) {
+    actHtml = `
+      <tr><td class="claim-key">act</td><td class="claim-val">
+        <div class="act-claim-box">
+          <div class="act-label">🤖 Acting Party (the agent)</div>
+          ${renderClaimsTable(jwt.payload.act, { sub: 'highlight-agent' })}
+        </div>
+      </td></tr>`;
+    const claimsWithoutAct = { ...jwt.payload };
+    delete claimsWithoutAct.act;
+    return `
+      <div class="token-badge ${type}">
+        <div class="badge-header"><span class="badge-icon">🎫</span> ${title}</div>
+        ${renderClaimsTable(claimsWithoutAct, highlights)}
+        ${actHtml}
+        <details class="raw-token"><summary>raw jwt</summary><pre>${rawHtml}</pre></details>
+      </div>`;
+  }
+
+  return `
+    <div class="token-badge ${type}">
+      <div class="badge-header"><span class="badge-icon">🎫</span> ${title}</div>
+      ${renderClaimsTable(jwt.payload, highlights)}
+      <details class="raw-token"><summary>raw jwt</summary><pre>${rawHtml}</pre></details>
+    </div>`;
+}
+
+/* ==============================
+   FLYING TOKEN ANIMATION
+   ============================== */
+function flyToken(fromEl, toEl, label, colorClass) {
+  return new Promise(resolve => {
+    const fromRect = fromEl.getBoundingClientRect();
+    const toRect = toEl.getBoundingClientRect();
+
+    const token = document.createElement('div');
+    token.className = 'flying-token';
+    token.innerHTML = `<div class="flying-token-inner ${colorClass}">${label}</div>`;
+    token.style.left = (fromRect.left + fromRect.width / 2 - 60) + 'px';
+    token.style.top = (fromRect.top + fromRect.height / 2 - 15) + 'px';
+    token.style.opacity = '0';
+    token.style.transform = 'scale(0.5)';
+    document.body.appendChild(token);
+
+    requestAnimationFrame(() => {
+      token.style.opacity = '1';
+      token.style.transform = 'scale(1)';
+      setTimeout(() => {
+        token.style.left = (toRect.left + toRect.width / 2 - 60) + 'px';
+        token.style.top = (toRect.top + toRect.height / 2 - 15) + 'px';
+        setTimeout(() => {
+          token.style.opacity = '0';
+          token.style.transform = 'scale(0.5)';
+          setTimeout(() => {
+            token.remove();
+            resolve();
+          }, 300);
+        }, 900);
+      }, 400);
+    });
+  });
+}
+
+function setAmActivity(text, highlight = false) {
+  const act = el('amActivity');
+  act.textContent = text;
+  act.className = 'am-activity' + (highlight ? ' highlight' : '');
+}
+
+function activatePanel(panelId) { el(panelId).classList.add('active'); }
+function deactivatePanel(panelId) { el(panelId).classList.remove('active'); }
+
+/* ==============================
+   STATE
+   ============================== */
+let userAccessToken = null;
+
+/* ==============================
+   ACT 1: LOGIN
+   ============================== */
+function startLogin() {
+  const cfg = getConfig();
+  if (!cfg.authorizeEndpoint || !cfg.tokenEndpoint || !cfg.userClientId) {
+    alert('Please configure endpoints and User Client ID first (gear icon).');
+    return;
+  }
+
+  el('loginBtn').disabled = true;
+  el('loginBtn').textContent = '⏳ Redirecting…';
+  activatePanel('amPanel');
+  setAmActivity('⏳ Waiting for user to authenticate…', true);
+
+  const state = btoa(JSON.stringify({
+    tokenEndpoint: cfg.tokenEndpoint,
+    userClientId: cfg.userClientId,
+    userClientSecret: cfg.userClientSecret,
+    redirectUri: cfg.redirectUri,
+  }));
+
+  const authUrl = cfg.authorizeEndpoint + '?' + new URLSearchParams({
+    response_type: 'code',
+    client_id: cfg.userClientId,
+    redirect_uri: cfg.redirectUri,
+    scope: cfg.scopes || 'openid profile takeTheWheelAgent',
+    state: state,
+  }).toString();
+
+  window.open(authUrl, 'auth', 'width=600,height=700');
+}
+
+window.addEventListener('message', async (e) => {
+  if (e.data?.type === 'auth_callback') {
+    const data = JSON.parse(e.data.data);
+    if (data.error) {
+      el('loginBtn').disabled = false;
+      el('loginBtn').textContent = '🔑 Log in';
+      setAmActivity('❌ ' + (data.error_description || data.error));
+      deactivatePanel('amPanel');
+      return;
+    }
+
+    userAccessToken = data.access_token;
+    setAmActivity('✅ Authorization Code exchanged for tokens', true);
+
+    await flyToken(el('amPanel'), el('humanPanel'), '🎫 access_token', 'human-fly');
+
+    deactivatePanel('amPanel');
+    setAmActivity('');
+    activatePanel('humanPanel');
+
+    el('humanContent').innerHTML = `
+      <div class="step">
+        <div class="step-title">Act 1 — "Who are you?" ✅</div>
+        <div class="step-desc">You authenticated via <strong>Authorization Code</strong> flow. Here's your access token — this is <em>your</em> identity.</div>
+        ${renderTokenBadge(userAccessToken, 'human-token', "Your Access Token", { sub: 'highlight-human', preferred_username: 'highlight-human', name: 'highlight-human' })}
+      </div>
+      <div class="step">
+        <div class="step-title">Act 2 — "The Naive Handoff" 🚨</div>
+        <div class="step-desc">
+          You want the Agent to do something on your behalf. The <em>naive</em> approach?
+          Just hand it your token directly. Let's see what happens…
+        </div>
+        <button class="btn btn-human" onclick="naiveHandoff()">
+          📤 Hand my token to Agent
+        </button>
+      </div>
+    `;
+    el('resetBar').style.display = 'block';
+  }
+});
+
+/* ==============================
+   ACT 2: NAIVE HANDOFF
+   ============================== */
+async function naiveHandoff() {
+  activatePanel('humanPanel');
+
+  await flyToken(el('humanPanel'), el('agentPanel'), '🎫 your access_token', 'danger-fly');
+
+  deactivatePanel('humanPanel');
+  activatePanel('agentPanel');
+
+  const jwt = decodeJwt(userAccessToken);
+  const userName = jwt?.payload?.preferred_username || jwt?.payload?.sub || 'you';
+
+  el('agentContent').innerHTML = `
+    <div class="step">
+      <div class="step-title">Act 2 — "The Naive Handoff" 🚨</div>
+      <div class="step-desc">I received the human's token. Let me look at it…</div>
+      ${renderTokenBadge(userAccessToken, 'danger-token', "Impersonation Token (same token!)", {
+        sub: 'highlight-danger',
+        preferred_username: 'highlight-danger',
+        name: 'highlight-danger',
+      })}
+      <div class="banner banner-danger">
+        ⚠️ I <em>am</em> ${userName} now! This is <strong>impersonation</strong>.<br>
+        No <code>act</code> claim — nobody can tell I'm an agent acting on behalf.
+      </div>
+      <div class="step" style="margin-top: 16px;">
+        <div class="step-title">Act 3 — "The Proper Handoff" 🔐</div>
+        <div class="step-desc">
+          Let me do this <em>right</em>. First I'll get <strong>my own token</strong> via
+          <code style="font-size:0.75rem">client_credentials</code>, then call
+          <strong>Token Exchange</strong> with both the human's token as
+          <code style="font-size:0.75rem">subject_token</code> and my token as
+          <code style="font-size:0.75rem">actor_token</code> — that's <strong>delegation</strong>, not impersonation.
+        </div>
+        <button class="btn btn-agent" onclick="properExchange()">
+          🔄 Delegation via Token Exchange (RFC 8693)
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+/* ==============================
+   ACT 3: PROPER TOKEN EXCHANGE
+   ============================== */
+async function properExchange() {
+  const cfg = getConfig();
+  if (!cfg.agentClientId || !cfg.tokenEndpoint) {
+    alert('Please configure Token Endpoint and Agent Client ID first (gear icon).');
+    return;
+  }
+
+  const lastStep = el('agentContent').querySelector('.step:last-child');
+
+  /* ──────────────────────────────────────
+     STEP 3a: Agent gets its own token
+     ────────────────────────────────────── */
+  activatePanel('agentPanel');
+  activatePanel('amPanel');
+  setAmActivity('⏳ Agent authenticating via client_credentials…', true);
+
+  const ccDisplay = `
+    <div class="http-request">
+      <span class="http-method">POST</span> <span class="http-url">${cfg.tokenEndpoint}</span><br><br>
+      <span class="http-param-key">grant_type</span>=<span class="http-param-val">client_credentials</span><br>
+      <span class="http-param-key">client_id</span>=<span class="http-param-val">${cfg.agentClientId}</span><br>
+      <span class="http-param-key">client_secret</span>=<span class="http-param-val">••••••••</span>
+    </div>`;
+
+  lastStep.innerHTML = `
+    <div class="step-title">Act 3a — Agent gets its own identity 🤖</div>
+    <div class="step-desc">First, I need my <em>own</em> token so AM knows who the actor is.</div>
+    ${ccDisplay}
+    <div style="color:var(--text-dim);font-size:0.8rem;margin-top:8px;">⏳ Authenticating as agent…</div>
+  `;
+
+  await flyToken(el('agentPanel'), el('amPanel'), '🔑 agent client_credentials', 'agent-fly');
+
+  let agentAccessToken;
+  try {
+    const ccResp = await fetch('/agent-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tokenEndpoint: cfg.tokenEndpoint,
+        agentClientId: cfg.agentClientId,
+        agentClientSecret: cfg.agentClientSecret,
+      }),
+    });
+    const ccResult = await ccResp.json();
+
+    if (ccResult.body?.error) {
+      setAmActivity('❌ ' + (ccResult.body.error_description || ccResult.body.error));
+      lastStep.innerHTML += `<div class="banner banner-danger">❌ Agent auth failed: ${ccResult.body.error_description || ccResult.body.error}</div>`;
+      deactivatePanel('amPanel'); deactivatePanel('agentPanel');
+      return;
+    }
+    agentAccessToken = ccResult.body?.access_token;
+    if (!agentAccessToken) {
+      setAmActivity('❌ No access_token for agent');
+      lastStep.innerHTML += `<div class="banner banner-danger">❌ Unexpected: ${JSON.stringify(ccResult.body)}</div>`;
+      deactivatePanel('amPanel'); deactivatePanel('agentPanel');
+      return;
+    }
+  } catch (err) {
+    setAmActivity('❌ Network error');
+    lastStep.innerHTML += `<div class="banner banner-danger">❌ ${err.message}</div>`;
+    deactivatePanel('amPanel'); deactivatePanel('agentPanel');
+    return;
+  }
+
+  setAmActivity('✅ Agent token issued', true);
+  await flyToken(el('amPanel'), el('agentPanel'), '🎫 agent access_token', 'agent-fly');
+
+  lastStep.innerHTML = `
+    <div class="step-title">Act 3a — Agent gets its own identity ✅</div>
+    <div class="step-desc">Got my own token via <code style="font-size:0.75rem">client_credentials</code>.</div>
+    ${ccDisplay}
+    ${renderTokenBadge(agentAccessToken, 'agent-token', "Agent's Own Token", { sub: 'highlight-agent', client_id: 'highlight-agent' })}
+  `;
+
+  /* ──────────────────────────────────────
+     STEP 3b: Delegation Token Exchange
+     ────────────────────────────────────── */
+  await new Promise(r => setTimeout(r, 600));
+
+  setAmActivity('⏳ Processing Delegation Token Exchange…', true);
+
+  const texDisplay = `
+    <div class="http-request">
+      <span class="http-method">POST</span> <span class="http-url">${cfg.tokenEndpoint}</span><br><br>
+      <span class="http-param-key">grant_type</span>=<span class="http-param-val">urn:ietf:params:oauth:grant-type:token-exchange</span><br>
+      <span class="http-param-key">requested_token_type</span>=<span class="http-param-val">urn:ietf:params:oauth:token-type:access_token</span><br>
+      <span class="http-param-key">subject_token</span>=<span class="http-param-val">${userAccessToken.substring(0, 25)}…</span><br>
+      <span class="http-param-key">subject_token_type</span>=<span class="http-param-val">urn:ietf:params:oauth:token-type:access_token</span><br>
+      <span class="http-param-key">actor_token</span>=<span class="http-param-val">${agentAccessToken.substring(0, 25)}…</span><br>
+      <span class="http-param-key">actor_token_type</span>=<span class="http-param-val">urn:ietf:params:oauth:token-type:access_token</span><br>
+      <span class="http-param-key">client_id</span>=<span class="http-param-val">${cfg.agentClientId}</span><br>
+      <span class="http-param-key">client_secret</span>=<span class="http-param-val">••••••••</span><br>
+      <span class="http-param-key">scope</span>=<span class="http-param-val">${cfg.scopes || 'openid profile takeTheWheelAgent'}</span>
+    </div>`;
+
+  const texStep = document.createElement('div');
+  texStep.className = 'step';
+  texStep.innerHTML = `
+    <div class="step-title">Act 3b — Delegation Token Exchange 🔄</div>
+    <div class="step-desc">Now I send <em>both</em> tokens: the human's as <code style="font-size:0.75rem">subject_token</code> and mine as <code style="font-size:0.75rem">actor_token</code>. This tells AM it's <strong>delegation</strong>.</div>
+    ${texDisplay}
+    <div style="color:var(--text-dim);font-size:0.8rem;margin-top:8px;">⏳ Waiting for response…</div>
+  `;
+  lastStep.parentNode.appendChild(texStep);
+
+  await flyToken(el('agentPanel'), el('amPanel'), '🎫 subject + actor tokens', 'am-fly');
+
+  try {
+    const resp = await fetch('/exchange', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tokenEndpoint: cfg.tokenEndpoint,
+        subjectToken: userAccessToken,
+        actorToken: agentAccessToken,
+        agentClientId: cfg.agentClientId,
+        agentClientSecret: cfg.agentClientSecret,
+        scope: cfg.scopes || 'openid profile takeTheWheelAgent',
+      }),
+    });
+
+    const result = await resp.json();
+
+    if (result.body?.error) {
+      setAmActivity('❌ ' + (result.body.error_description || result.body.error));
+      texStep.innerHTML += `<div class="banner banner-danger">❌ ${result.body.error_description || result.body.error}</div>`;
+      deactivatePanel('amPanel'); deactivatePanel('agentPanel');
+      return;
+    }
+
+    const exchangedToken = result.body?.access_token;
+    if (!exchangedToken) {
+      setAmActivity('❌ No access_token in response');
+      texStep.innerHTML += `<div class="banner banner-danger">❌ Unexpected response: ${JSON.stringify(result.body)}</div>`;
+      deactivatePanel('amPanel'); deactivatePanel('agentPanel');
+      return;
+    }
+
+    setAmActivity('✅ Delegation successful — issued token with act claim', true);
+
+    await flyToken(el('amPanel'), el('agentPanel'), '🎫 delegation token', 'success-fly');
+
+    deactivatePanel('amPanel');
+    setTimeout(() => setAmActivity(''), 3000);
+
+    const jwt = decodeJwt(exchangedToken);
+    const userName = jwt?.payload?.preferred_username || jwt?.payload?.sub || 'human';
+
+    texStep.innerHTML = `
+      <div class="step-title">Act 3b — Delegation Token Exchange ✅</div>
+      <div class="step-desc">AM issued a new <strong>delegation token</strong>. The <code style="font-size:0.75rem">sub</code> is still the human, but the <code style="font-size:0.75rem">act</code> claim identifies me as the agent.</div>
+      ${texDisplay}
+      ${renderTokenBadge(exchangedToken, 'success-token', "Delegation Token (with act claim)", {
+        sub: 'highlight-human',
+        preferred_username: 'highlight-human',
+      })}
+      <div class="banner banner-success">
+        ✅ Properly acting <strong>on behalf of</strong> ${userName}. The <code>act</code> claim proves my agent identity. Delegation, not impersonation!
+      </div>
+    `;
+
+    deactivatePanel('agentPanel');
+
+  } catch (err) {
+    setAmActivity('❌ Network error');
+    texStep.innerHTML += `<div class="banner banner-danger">❌ ${err.message}</div>`;
+    deactivatePanel('amPanel');
+    deactivatePanel('agentPanel');
+  }
+}
+
+/* ==============================
+   RESET
+   ============================== */
+function resetDemo() {
+  const cfg = getConfig();
+  if (cfg.logoutEndpoint && userAccessToken) {
+    const logoutUrl = cfg.logoutEndpoint + '?' + new URLSearchParams({
+      post_logout_redirect_uri: window.location.origin,
+    }).toString();
+    window.open(logoutUrl, '_blank', 'width=500,height=400');
+  }
+
+  userAccessToken = null;
+  el('humanContent').innerHTML = `
+    <div class="step" id="loginStep">
+      <div class="step-title">Act 1 — "Who are you?"</div>
+      <div class="step-desc">Log in using a standard <strong>Authorization Code</strong> flow.
+        Your browser will redirect to Gravitee AM, you'll authenticate,
+        and come back with an access token.</div>
+      <button class="btn btn-human" id="loginBtn" onclick="startLogin()">🔑 Log in</button>
+    </div>`;
+  el('agentContent').innerHTML = `
+    <div class="idle-state" id="agentIdle">
+      <div class="idle-icon">🤖</div>
+      <div class="idle-text">Waiting for a human…</div>
+    </div>`;
+  el('resetBar').style.display = 'none';
+  deactivatePanel('humanPanel');
+  deactivatePanel('agentPanel');
+  deactivatePanel('amPanel');
+  setAmActivity('');
+}
+
+/* ==============================
+   INIT
+   ============================== */
+loadConfigUI();
+</script>
+</body>
+</html>
